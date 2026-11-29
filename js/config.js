@@ -85,7 +85,7 @@ export const APP_CONFIG = {
       },
       pivot_grip: {
         pos: [0.04, 0, 1.1],
-        rot: [10, 0, 180],
+        rot: [10, 90, 180],
       },
       gripper: {
         pos: [-3.25, -2.3, -3.8],
