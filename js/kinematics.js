@@ -95,7 +95,7 @@ export class ArmKinematicsController {
     }
 
     // 2. Kelas RESET (Thumbs-Up) -> Dwell 0.9s lalu kembali Home
-    if (label === "reset") {
+    if (label === "thumb") {
       this.pinchStartMs = 0;
       if (!this.resetStartMs) this.resetStartMs = nowMs;
       const pct = clamp((nowMs - this.resetStartMs) / this.cfg.dwellResetMs, 0, 1);
