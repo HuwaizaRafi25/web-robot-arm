@@ -139,23 +139,32 @@ export class ArmKinematicsController {
       }
     }
 
-    // 4. Kelas OPEN (atau Hold-Pinch) -> Hitung Target (Base, R, Z) + 2-DOF IK + EMA Filter
+    // 4. Kelas OPEN (atau Hold-Pinch) -> Dynamic Safe-Margin Active Zone + 2-DOF IK
     const ws = this.cfg.workspace;
-    // Perhatikan mirror kamera depan: x=0 kiri tampilan -> Base = 180° (kiri robot)
-    const xNorm = this.cfg.mirrorBase ? (1.0 - cx) : cx;
+    const boxW = Math.max(0.05, x2 - x1);
+    const boxH = Math.max(0.05, y2 - y1);
+
+    // Margin dinamis = setengah ukuran kotak tangan + 6% ruang aman (dibatasi 14%..36%)
+    // Saat tangan maju & membesar, rentang aktif otomatis menyempit agar 100% jangkauan tetap tercapai!
+    const marginX = clamp(0.5 * boxW + 0.06, 0.14, 0.36);
+    const marginY = clamp(0.5 * boxH + 0.06, 0.14, 0.36);
+
+    const uX = clamp((cx - marginX) / (1.0 - 2.0 * marginX), 0, 1);
+    const uY = clamp((cy - marginY) / (1.0 - 2.0 * marginY), 0, 1);
+
+    const xNorm = this.cfg.mirrorBase ? (1.0 - uX) : uX;
     const tgtBase = clamp(xNorm * 180.0, this.cfg.limits.base.min, this.cfg.limits.base.max);
 
     const rNorm = clamp((size - ws.sizeMin) / (ws.sizeMax - ws.sizeMin), 0, 1);
-    const zNorm = clamp(1.0 - cy, 0, 1); // cy=0 di atas layar -> Z tinggi
+    const zNorm = 1.0 - uY; // uY=1 (tangan turun di zona bawah) -> Z=-8.5 cm (menyentuh lantai!)
     const targetR = lerp(ws.rMin, ws.rMax, rNorm);
     const targetZ = lerp(ws.zMin, ws.zMax, zNorm);
 
     const ik = this.solve2DOF(targetR, targetZ);
     this.lastRZ = { r: ik.rClamped, z: ik.zClamped };
 
-    // Exponential Moving Average (EMA) + deadzone 1.2° untuk gerak bebas getar
     const a = this.emaAlpha;
-    const smooth = (cur, tgt) => (Math.abs(tgt - cur) < 1.2 ? cur : lerp(cur, tgt, a));
+    const smooth = (cur, tgt) => (Math.abs(tgt - cur) < 1.0 ? cur : lerp(cur, tgt, a));
     this.angles.base     = smooth(this.angles.base, tgtBase);
     this.angles.shoulder = smooth(this.angles.shoulder, ik.shoulder);
     this.angles.elbow    = smooth(this.angles.elbow, ik.elbow);

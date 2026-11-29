@@ -1,0 +1,60 @@
+{
+  "model": "SSDLite320-MobileNetV3-Large",
+  "pretrained_weights": "SSDLite320_MobileNet_V3_Large_Weights.DEFAULT (COCO)",
+  "classes": [
+    "fist",
+    "open",
+    "pinch",
+    "thumb"
+  ],
+  "optimal_conf_threshold": 0.45,
+  "mAP_50": 0.9945,
+  "mAP_50_95": 0.7352,
+  "macro_metrics": {
+    "Precision": 0.9808,
+    "Recall": 0.9558,
+    "F1": 0.9676
+  },
+  "per_class_metrics": {
+    "fist": {
+      "TP": 11,
+      "FP": 0,
+      "FN": 0,
+      "Precision": 1.0,
+      "Recall": 1.0,
+      "F1": 1.0
+    },
+    "open": {
+      "TP": 12,
+      "FP": 1,
+      "FN": 1,
+      "Precision": 0.9231,
+      "Recall": 0.9231,
+      "F1": 0.9231
+    },
+    "pinch": {
+      "TP": 9,
+      "FP": 0,
+      "FN": 1,
+      "Precision": 1.0,
+      "Recall": 0.9,
+      "F1": 0.9474
+    },
+    "thumb": {
+      "TP": 10,
+      "FP": 0,
+      "FN": 0,
+      "Precision": 1.0,
+      "Recall": 1.0,
+      "F1": 1.0
+    }
+  },
+  "benchmark_gpu": {
+    "latency_ms": 15.32,
+    "fps": 65.25
+  },
+  "benchmark_cpu": {
+    "latency_ms": 75.01,
+    "fps": 13.33
+  }
+}

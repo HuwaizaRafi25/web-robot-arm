@@ -6,7 +6,7 @@
     "fist",
     "open",
     "pinch",
-    "reset"
+    "thumb"
   ],
   "default_conf_threshold": 0.45,
   "tfjs_available": false,

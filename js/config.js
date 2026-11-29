@@ -39,12 +39,10 @@ export const APP_CONFIG = {
     mirrorBase: true, // tangan ke kiri layar -> Base naik ke kiri
     // Ruang kerja aman kamera -> (R, Z) dalam cm
     workspace: {
-      rMin: 8.0,
-      rMax: 21.0,
-      zMin: -2.0,
-      zMax: 15.5,
-      sizeMin: 0.16, // sqrt(w*h) tangan jauh (~80 cm dari kamera)
-      sizeMax: 0.56, // sqrt(w*h) tangan dekat (~25 cm dari kamera)
+      rMin: 7.5,  rMax: 22.0,  // Maju-mundur penuh (L1+L2 = 24 cm)
+      zMin: -8.5, zMax: 16.5,  // -8.5 cm = capit turun menyentuh meja/lantai!
+      sizeMin: 0.17,           // Tangan jauh (~75 cm)
+      sizeMax: 0.44,           // Tangan maju (~30 cm, tak perlu terlalu nempel lensa)
     },
     dwellPinchMs: 700,
     dwellResetMs: 900,
