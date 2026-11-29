@@ -13,7 +13,7 @@ export class RobotTwin3D {
     this.spins = {}; // Menyimpan spinGroup murni (khusus rotasi servo lokal!)
     this.axesHelpers = [];
 
-    this.targetAngles  = { ...APP_CONFIG.arm.home };
+    this.targetAngles = { ...APP_CONFIG.arm.home };
     this.displayAngles = { ...APP_CONFIG.arm.home };
 
     this.initScene();
@@ -50,7 +50,8 @@ export class RobotTwin3D {
     this.scene.add(grid);
 
     new ResizeObserver(() => {
-      const nw = this.container.clientWidth, nh = this.container.clientHeight;
+      const nw = this.container.clientWidth,
+        nh = this.container.clientHeight;
       if (nw > 0 && nh > 0) {
         this.camera.aspect = nw / nh;
         this.camera.updateProjectionMatrix();
@@ -82,18 +83,55 @@ export class RobotTwin3D {
     const root = new THREE.Group();
     this.scene.add(root);
 
-    const pBase     = this.makePivot("pivot_base", root);
+    const pBase = this.makePivot("pivot_base", root);
     const pShoulder = this.makePivot("pivot_shoulder", pBase);
-    const pElbow    = this.makePivot("pivot_elbow", pShoulder);
-    const pGrip     = this.makePivot("pivot_grip", pElbow);
+    const pElbow = this.makePivot("pivot_elbow", pShoulder);
+    const pGrip = this.makePivot("pivot_grip", pElbow);
 
     const loader = new STLLoader();
     const specs = [
-      { key: "base_large",        parent: root,      color: 0x334155, fallback: () => new THREE.CylinderGeometry(1.1, 1.25, 0.8, 24) },
-      { key: "base_rotation",     parent: pBase,     color: 0x0284c7, fallback: () => new THREE.CylinderGeometry(0.75, 0.8, 0.6, 20) },
-      { key: "lower_arm",         parent: pShoulder, color: 0x38bdf8, fallback: () => { const g = new THREE.BoxGeometry(0.32, 2.4, 0.38); g.translate(0, 1.2, 0); return g; } },
-      { key: "gripper_upper_arm", parent: pElbow,    color: 0x818cf8, fallback: () => { const g = new THREE.BoxGeometry(0.30, 0.30, 2.4); g.translate(0, 0, 1.2); return g; } },
-      { key: "gripper",           parent: pGrip,     color: 0x22c55e, fallback: () => { const g = new THREE.BoxGeometry(0.16, 0.22, 0.85); g.translate(0.18, 0, 0.42); return g; } },
+      {
+        key: "base_large",
+        parent: root,
+        color: 0x334155,
+        fallback: () => new THREE.CylinderGeometry(1.1, 1.25, 0.8, 24),
+      },
+      {
+        key: "base_rotation",
+        parent: pBase,
+        color: 0x0284c7,
+        fallback: () => new THREE.CylinderGeometry(0.75, 0.8, 0.6, 20),
+      },
+      {
+        key: "lower_arm",
+        parent: pShoulder,
+        color: 0x38bdf8,
+        fallback: () => {
+          const g = new THREE.BoxGeometry(0.32, 2.4, 0.38);
+          g.translate(0, 1.2, 0);
+          return g;
+        },
+      },
+      {
+        key: "gripper_upper_arm",
+        parent: pElbow,
+        color: 0x818cf8,
+        fallback: () => {
+          const g = new THREE.BoxGeometry(0.3, 0.3, 2.4);
+          g.translate(0, 0, 1.2);
+          return g;
+        },
+      },
+      {
+        key: "gripper",
+        parent: pGrip,
+        color: 0x22c55e,
+        fallback: () => {
+          const g = new THREE.BoxGeometry(0.16, 0.22, 0.85);
+          g.translate(0.18, 0, 0.42);
+          return g;
+        },
+      },
     ];
 
     for (const sp of specs) {
@@ -102,17 +140,31 @@ export class RobotTwin3D {
       this.nodes[sp.key] = holder;
       this.applyTransform(sp.key);
 
-      const mat = new THREE.MeshStandardMaterial({ color: sp.color, roughness: 0.35, metalness: 0.25 });
+      const mat = new THREE.MeshStandardMaterial({
+        color: sp.color,
+        roughness: 0.35,
+        metalness: 0.25,
+      });
       loader.load(
         `./stl/${sp.key}.stl`,
         (geom) => {
+          // Tarik pusat 3 part lengan ke (0,0,0) supaya TIDAK MELAYANG lagi!
+          if (
+            sp.key === "lower_arm" ||
+            sp.key === "gripper_upper_arm" ||
+            sp.key === "gripper"
+          ) {
+            geom.center();
+          }
           geom.computeVertexNormals();
           const mesh = new THREE.Mesh(geom, mat);
           mesh.scale.setScalar(this.calib.stlScale);
           holder.add(mesh);
         },
         undefined,
-        () => { holder.add(new THREE.Mesh(sp.fallback(), mat)); }
+        () => {
+          holder.add(new THREE.Mesh(sp.fallback(), mat));
+        },
       );
     }
     this.applyJointSpins(this.displayAngles);
@@ -128,7 +180,11 @@ export class RobotTwin3D {
       node.rotation.set(0, 0, 0);
       t.rot = [0, 0, 0];
     } else {
-      node.rotation.set(deg2rad(t.rot[0]), deg2rad(t.rot[1]), deg2rad(t.rot[2]));
+      node.rotation.set(
+        deg2rad(t.rot[0]),
+        deg2rad(t.rot[1]),
+        deg2rad(t.rot[2]),
+      );
     }
   }
 
@@ -171,7 +227,8 @@ export class RobotTwin3D {
     requestAnimationFrame(() => this.animate());
     // Smooth 60 FPS lerp agar 3D tidak pernah patah/geter
     for (const k of ["base", "shoulder", "elbow", "grip"]) {
-      this.displayAngles[k] += (this.targetAngles[k] - this.displayAngles[k]) * 0.25;
+      this.displayAngles[k] +=
+        (this.targetAngles[k] - this.displayAngles[k]) * 0.25;
     }
     this.applyJointSpins(this.displayAngles);
     this.controls.update();
