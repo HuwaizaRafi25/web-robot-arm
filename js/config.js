@@ -69,7 +69,7 @@ export const APP_CONFIG = {
       },
       pivot_shoulder: {
         pos: [0.9, -0.2, 0],
-        rot: [60, -180, 90],
+        rot: [35, -180, 90],
       },
       lower_arm: {
         pos: [2, 3.9, -0.09],
@@ -88,8 +88,8 @@ export const APP_CONFIG = {
         rot: [10, 45, 180],
       },
       gripper: {
-        pos: [3.8, -2.3, -3.3],
-        rot: [90, -90, 90],
+        pos: [-3.25, -2.3, -3.7],
+        rot: [0, 0, 0],
       },
     },
   },
