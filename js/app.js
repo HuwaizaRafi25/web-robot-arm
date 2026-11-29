@@ -236,7 +236,7 @@ async function initOperatorRole() {
 }
 
 function syncModeToEsp(mode) {
-  bridge?.sendArmCommand(mode === "ai" ? "mode_ai" : "mode_manual");
+  bridge?.sendArmCommand(mode === "ai" ? "ai" : "manual");
 }
 
 function switchMode(mode, syncToEsp = true) {
