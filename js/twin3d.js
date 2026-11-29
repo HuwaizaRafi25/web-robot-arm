@@ -9,12 +9,9 @@ export class RobotTwin3D {
   constructor(container) {
     this.container = container;
     this.calib = structuredClone(APP_CONFIG.twin3d);
-    this.nodes = {}; // Menyimpan offsetGroup (pos/rot kalibrasi) & holder mesh
-    this.spins = {}; // Menyimpan spinGroup murni (khusus rotasi servo lokal!)
+    this.nodes = {};
     this.axesHelpers = [];
-
-    this.targetAngles = { ...APP_CONFIG.arm.home };
-    this.displayAngles = { ...APP_CONFIG.arm.home };
+    this.angles = { ...APP_CONFIG.arm.home };
 
     this.initScene();
     this.buildKinematicChain();
@@ -50,8 +47,7 @@ export class RobotTwin3D {
     this.scene.add(grid);
 
     new ResizeObserver(() => {
-      const nw = this.container.clientWidth,
-        nh = this.container.clientHeight;
+      const nw = this.container.clientWidth, nh = this.container.clientHeight;
       if (nw > 0 && nh > 0) {
         this.camera.aspect = nw / nh;
         this.camera.updateProjectionMatrix();
@@ -60,78 +56,34 @@ export class RobotTwin3D {
     }).observe(this.container);
   }
 
-  // 2-Layer Pivot: offsetGroup (kalibrasi tetap) -> spinGroup (putar servo murni lokal!)
   makePivot(key, parent) {
-    const offsetGroup = new THREE.Group();
-    parent.add(offsetGroup);
-    this.nodes[key] = offsetGroup;
-    this.applyTransform(key);
-
-    const spinGroup = new THREE.Group();
-    offsetGroup.add(spinGroup);
-    this.spins[key] = spinGroup;
-
-    const ah = new THREE.AxesHelper(0.95);
+    const g = new THREE.Group();
+    const ah = new THREE.AxesHelper(0.9);
     ah.visible = false;
-    spinGroup.add(ah);
+    g.add(ah);
     this.axesHelpers.push(ah);
-
-    return spinGroup;
+    parent.add(g);
+    this.nodes[key] = g;
+    this.applyTransform(key);
+    return g;
   }
 
   buildKinematicChain() {
     const root = new THREE.Group();
     this.scene.add(root);
 
-    const pBase = this.makePivot("pivot_base", root);
+    const pBase     = this.makePivot("pivot_base", root);
     const pShoulder = this.makePivot("pivot_shoulder", pBase);
-    const pElbow = this.makePivot("pivot_elbow", pShoulder);
-    const pGrip = this.makePivot("pivot_grip", pElbow);
+    const pElbow    = this.makePivot("pivot_elbow", pShoulder);
+    const pGrip     = this.makePivot("pivot_grip", pElbow);
 
     const loader = new STLLoader();
     const specs = [
-      {
-        key: "base_large",
-        parent: root,
-        color: 0x334155,
-        fallback: () => new THREE.CylinderGeometry(1.1, 1.25, 0.8, 24),
-      },
-      {
-        key: "base_rotation",
-        parent: pBase,
-        color: 0x0284c7,
-        fallback: () => new THREE.CylinderGeometry(0.75, 0.8, 0.6, 20),
-      },
-      {
-        key: "lower_arm",
-        parent: pShoulder,
-        color: 0x38bdf8,
-        fallback: () => {
-          const g = new THREE.BoxGeometry(0.32, 2.4, 0.38);
-          g.translate(0, 1.2, 0);
-          return g;
-        },
-      },
-      {
-        key: "gripper_upper_arm",
-        parent: pElbow,
-        color: 0x818cf8,
-        fallback: () => {
-          const g = new THREE.BoxGeometry(0.3, 0.3, 2.4);
-          g.translate(0, 0, 1.2);
-          return g;
-        },
-      },
-      {
-        key: "gripper",
-        parent: pGrip,
-        color: 0x22c55e,
-        fallback: () => {
-          const g = new THREE.BoxGeometry(0.16, 0.22, 0.85);
-          g.translate(0.18, 0, 0.42);
-          return g;
-        },
-      },
+      { key: "base_large",        parent: root,      color: 0x334155, fallback: () => new THREE.CylinderGeometry(1.1, 1.25, 0.8, 24) },
+      { key: "base_rotation",     parent: pBase,     color: 0x0284c7, fallback: () => new THREE.CylinderGeometry(0.75, 0.8, 0.6, 20) },
+      { key: "lower_arm",         parent: pShoulder, color: 0x38bdf8, fallback: () => { const g = new THREE.BoxGeometry(0.32, 2.4, 0.38); g.translate(0, 1.2, 0); return g; } },
+      { key: "gripper_upper_arm", parent: pElbow,    color: 0x818cf8, fallback: () => { const g = new THREE.BoxGeometry(0.30, 0.30, 2.4); g.translate(0, 0, 1.2); return g; } },
+      { key: "gripper",           parent: pGrip,     color: 0x22c55e, fallback: () => { const g = new THREE.BoxGeometry(0.16, 0.22, 0.85); g.translate(0.18, 0, 0.42); return g; } },
     ];
 
     for (const sp of specs) {
@@ -140,34 +92,20 @@ export class RobotTwin3D {
       this.nodes[sp.key] = holder;
       this.applyTransform(sp.key);
 
-      const mat = new THREE.MeshStandardMaterial({
-        color: sp.color,
-        roughness: 0.35,
-        metalness: 0.25,
-      });
+      const mat = new THREE.MeshStandardMaterial({ color: sp.color, roughness: 0.35, metalness: 0.25 });
       loader.load(
         `./stl/${sp.key}.stl`,
         (geom) => {
-          // Tarik pusat 3 part lengan ke (0,0,0) supaya TIDAK MELAYANG lagi!
-          if (
-            sp.key === "lower_arm" ||
-            sp.key === "gripper_upper_arm" ||
-            sp.key === "gripper"
-          ) {
-            geom.center();
-          }
           geom.computeVertexNormals();
           const mesh = new THREE.Mesh(geom, mat);
           mesh.scale.setScalar(this.calib.stlScale);
           holder.add(mesh);
         },
         undefined,
-        () => {
-          holder.add(new THREE.Mesh(sp.fallback(), mat));
-        },
+        () => { holder.add(new THREE.Mesh(sp.fallback(), mat)); }
       );
     }
-    this.applyJointSpins(this.displayAngles);
+    this.setAngles(this.angles);
   }
 
   applyTransform(key) {
@@ -175,17 +113,7 @@ export class RobotTwin3D {
     const t = this.calib.parts[key];
     if (!node || !t) return;
     node.position.set(t.pos[0], t.pos[1], t.pos[2]);
-    // KUNCI: Semua Pivot wajib rot [0,0,0] agar sumbu putar servo selalu tegak lurus!
-    if (key.startsWith("pivot_")) {
-      node.rotation.set(0, 0, 0);
-      t.rot = [0, 0, 0];
-    } else {
-      node.rotation.set(
-        deg2rad(t.rot[0]),
-        deg2rad(t.rot[1]),
-        deg2rad(t.rot[2]),
-      );
-    }
+    node.rotation.set(deg2rad(t.rot[0]), deg2rad(t.rot[1]), deg2rad(t.rot[2]));
   }
 
   setCalibrationMode(enabled) {
@@ -195,42 +123,35 @@ export class RobotTwin3D {
   updatePartCalib(key, pos, rot) {
     this.calib.parts[key] = { pos, rot };
     this.applyTransform(key);
+    this.setAngles(this.angles);
   }
 
   getCalibJSON() {
     return JSON.stringify(this.calib, null, 2);
   }
 
-  setAngles(angles, instant = false) {
-    this.targetAngles = { ...angles };
-    if (instant) {
-      this.displayAngles = { ...angles };
-      this.applyJointSpins(this.displayAngles);
-    }
-  }
+  setAngles({ base, shoulder, elbow, grip }) {
+    this.angles = { base, shoulder, elbow, grip };
+    const pB = this.nodes.pivot_base;
+    const pS = this.nodes.pivot_shoulder;
+    const pE = this.nodes.pivot_elbow;
+    const pG = this.nodes.pivot_grip;
+    if (!pB || !pS || !pE || !pG) return;
 
-  // Hanya memutar spinGroup pada sumbu lokal murni (0% Euler coupling!)
-  applyJointSpins({ base, shoulder, elbow, grip }) {
-    const sB = this.spins.pivot_base;
-    const sS = this.spins.pivot_shoulder;
-    const sE = this.spins.pivot_elbow;
-    const sG = this.spins.pivot_grip;
-    if (!sB || !sS || !sE || !sG) return;
+    const rB = this.calib.parts.pivot_base.rot;
+    const rS = this.calib.parts.pivot_shoulder.rot;
+    const rE = this.calib.parts.pivot_elbow.rot;
+    const rG = this.calib.parts.pivot_grip.rot;
 
-    sB.rotation.set(0, deg2rad(base - 90), 0);
-    sS.rotation.set(deg2rad(90 - shoulder), 0, 0);
-    sE.rotation.set(deg2rad(-(elbow - 100)), 0, 0);
-    sG.rotation.set(0, deg2rad(-(grip / 100) * 48), 0);
+    pB.rotation.set(deg2rad(rB[0]), deg2rad(rB[1] + (base - 90)), deg2rad(rB[2]));
+    pS.rotation.set(deg2rad(rS[0] + (90 - shoulder)), deg2rad(rS[1]), deg2rad(rS[2]));
+    pE.rotation.set(deg2rad(rE[0] - (elbow - 100)), deg2rad(rE[1]), deg2rad(rE[2]));
+    const gripOpenRatio = grip / 100;
+    pG.rotation.set(deg2rad(rG[0]), deg2rad(rG[1] - gripOpenRatio * 48), deg2rad(rG[2]));
   }
 
   animate() {
     requestAnimationFrame(() => this.animate());
-    // Smooth 60 FPS lerp agar 3D tidak pernah patah/geter
-    for (const k of ["base", "shoulder", "elbow", "grip"]) {
-      this.displayAngles[k] +=
-        (this.targetAngles[k] - this.displayAngles[k]) * 0.25;
-    }
-    this.applyJointSpins(this.displayAngles);
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }
