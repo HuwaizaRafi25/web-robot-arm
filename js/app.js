@@ -15,6 +15,7 @@ let controlMode = "ai"; // "ai" atau "manual"
 let aiRunning = false;
 let isCalibrating = false;
 let lastLocalControlMs = 0;
+let lastLocalModeSwitchMs = 0;
 let isEstop = false;
 let hpFacing = "environment";
 let lastInferMs = 0;
@@ -126,12 +127,21 @@ async function initOperatorRole() {
     onMqttState: (ok) => {
       $("badgeMqtt").textContent = ok ? "MQTT: Online" : "MQTT: Offline";
       $("badgeMqtt").className = `pill ${ok ? "pill-ok" : "pill-err"}`;
+      if (ok) syncModeToEsp(controlMode);
     },
     onEspStatus: (online) => {
       $("badgeEsp").textContent = online ? "ESP32: Online" : "ESP32: Offline";
       $("badgeEsp").className = `pill ${online ? "pill-ok" : "pill-warn"}`;
+      if (online) syncModeToEsp(controlMode);
     },
     onEspAck: (data, rttMs) => {
+      if (
+        (data.mode === "ai" || data.mode === "manual") &&
+        data.mode !== controlMode &&
+        performance.now() - lastLocalModeSwitchMs > 1500
+      ) {
+        switchMode(data.mode, false);
+      }
       if (typeof data.b === "number") {
         updateAngleReadouts({
           base: data.b,
@@ -225,7 +235,11 @@ async function initOperatorRole() {
   $("btnExportCsv").onclick = exportUasCsv;
 }
 
-function switchMode(mode) {
+function syncModeToEsp(mode) {
+  bridge?.sendArmCommand(mode === "ai" ? "mode_ai" : "mode_manual");
+}
+
+function switchMode(mode, syncToEsp = true) {
   controlMode = mode;
   $("btnModeAI").classList.toggle("active", mode === "ai");
   $("btnModeManual").classList.toggle("active", mode === "manual");
@@ -236,6 +250,10 @@ function switchMode(mode) {
     mode === "ai"
       ? "🤖 Deteksi Tangan Real-Time (SSDLite-MobileNetV3)"
       : "🎛️ Kontrol Manual Remote 4-DOF";
+  if (syncToEsp) {
+    lastLocalModeSwitchMs = performance.now();
+    syncModeToEsp(mode);
+  }
 }
 
 // ===================== 4. LOOP INFERENSI AI + KONTROL IK =====================

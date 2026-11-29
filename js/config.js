@@ -5,9 +5,9 @@ export const APP_CONFIG = {
     { user: "cctv", pass: "polman2026", defaultRole: "cctv" },
   ],
 
-  // 2. Broker MQTT EMQX Cloud Serverless (WSS Port 8084 WAJIB untuk HTTPS Vercel!)
+  // 2. Broker MQTT EMQX Cloud Serverless
   mqtt: {
-    url: "wss://w0554b16.ala.eu-central-1.emqxsl.com:8084/mqtt", // GANTI sesuai EMQX Cloud kamu
+    url: "wss://w0554b16.ala.eu-central-1.emqxsl.com:8084/mqtt",
     username: "arm_uas",
     password: "AEC2GACOR!",
     topics: {
@@ -39,7 +39,7 @@ export const APP_CONFIG = {
     mirrorBase: true, // tangan ke kiri layar -> Base naik ke kiri
     // Ruang kerja aman kamera -> (R, Z) dalam cm
     workspace: {
-      rMin: 7.5,  rMax: 22.0,  // Maju-mundur penuh (L1+L2 = 24 cm)
+      rMin: 7.5, rMax: 22.0,  // Maju-mundur penuh (L1+L2 = 24 cm)
       zMin: -8.5, zMax: 16.5,  // -8.5 cm = capit turun menyentuh meja/lantai!
       sizeMin: 0.17,           // Tangan jauh (~75 cm)
       sizeMax: 0.44,           // Tangan maju (~30 cm, tak perlu terlalu nempel lensa)
@@ -49,7 +49,7 @@ export const APP_CONFIG = {
     pinchCooldownMs: 1200,
   },
 
-  // 4. Konfigurasi 3D Digital Twin (5 File STL -> bisa di-tune live lalu paste JSON di sini!)
+  // 4. Konfigurasi 3D Digital Twin
   twin3d: {
     stlScale: 0.02,
     parts: {

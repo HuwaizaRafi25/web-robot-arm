@@ -38,6 +38,16 @@ float tgtAngles[4]         = { 90.0f, 60.0f, 100.0f, 100.0f };
 
 float angularSpeed = 110.0f; // derajat/detik (halus tapi responsif untuk tracking AI)
 bool  isEstop      = false;
+bool  isAiMode     = true;  // true = Mode AI, false = Mode Manual
+
+// Pin 2 LED Indikator Mode (sesuaikan dengan pin fisik rangkaianmu)
+constexpr int PIN_LED_AI     = 10;
+constexpr int PIN_LED_MANUAL = 11;
+
+void updateModeLeds() {
+  digitalWrite(PIN_LED_AI,     isAiMode ? HIGH : LOW);
+  digitalWrite(PIN_LED_MANUAL, isAiMode ? LOW  : HIGH);
+}
 
 WiFiClientSecure tlsClient;
 PubSubClient mqtt(tlsClient);
@@ -63,6 +73,7 @@ void publishAck(int64_t webTs, uint32_t execUs, const char* stateMsg) {
   doc["ts"]      = webTs;       // Echo timestamp web -> hitung RTT / End-to-End Latency
   doc["exec_us"] = execUs;      // Waktu eksekusi internal ESP32 (mikrodetik)
   doc["estop"]   = isEstop;
+  doc["mode"]    = isAiMode ? "ai" : "manual";
   doc["state"]   = stateMsg;
 
   char out[256];
@@ -107,6 +118,22 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
     for (int i = 0; i < 4; ++i) tgtAngles[i] = HOME_ANGLES[i];
     publishAck(webTs, micros() - tStart, "HOME");
     return;
+  }
+
+  if (strcmp(cmd, "mode_ai") == 0 || strcmp(cmd, "mode_manual") == 0) {
+    isAiMode = (strcmp(cmd, "mode_ai") == 0);
+    updateModeLeds();
+    publishAck(webTs, micros() - tStart, isAiMode ? "MODE_AI" : "MODE_MANUAL");
+    Serial.printf("[MODE] Beralih ke %s\n", isAiMode ? "AI" : "MANUAL");
+    return;
+  }
+
+  if (doc["mode"].is<const char*>()) {
+    const char* m = doc["mode"];
+    if (strcmp(m, "ai") == 0 || strcmp(m, "manual") == 0) {
+      isAiMode = (strcmp(m, "ai") == 0);
+      updateModeLeds();
+    }
   }
 
   if (isEstop) {
@@ -174,6 +201,11 @@ void setup() {
   Serial.begin(115200);
   delay(300);
   Serial.println("\n=== ESP32-S3 ROBOT ARM SEVEN + MQTT TLS ===");
+
+  // Inisialisasi 2 LED Indikator Mode
+  pinMode(PIN_LED_AI, OUTPUT);
+  pinMode(PIN_LED_MANUAL, OUTPUT);
+  updateModeLeds();
 
   // Inisialisasi 4 servo langsung pada posisi aman HOME
   for (int i = 0; i < 4; ++i) {
