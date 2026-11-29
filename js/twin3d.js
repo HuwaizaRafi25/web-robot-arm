@@ -138,16 +138,20 @@ export class RobotTwin3D {
     const pG = this.nodes.pivot_grip;
     if (!pB || !pS || !pE || !pG) return;
 
-    const rB = this.calib.parts.pivot_base.rot;
-    const rS = this.calib.parts.pivot_shoulder.rot;
-    const rE = this.calib.parts.pivot_elbow.rot;
-    const rG = this.calib.parts.pivot_grip.rot;
+    // Putar servo murni di sumbu ruang induknya TANPA merusak rotasi kalibrasi JSON-mu
+    const applySpin = (node, rDeg, axisVec, spinDeg) => {
+      const qCalib = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(deg2rad(rDeg[0]), deg2rad(rDeg[1]), deg2rad(rDeg[2]), "XYZ")
+      );
+      const qSpin = new THREE.Quaternion().setFromAxisAngle(axisVec, deg2rad(spinDeg));
+      node.quaternion.copy(qSpin).multiply(qCalib);
+    };
 
-    pB.rotation.set(deg2rad(rB[0]), deg2rad(rB[1] + (base - 90)), deg2rad(rB[2]));
-    pS.rotation.set(deg2rad(rS[0] + (90 - shoulder)), deg2rad(rS[1]), deg2rad(rS[2]));
-    pE.rotation.set(deg2rad(rE[0] - (elbow - 100)), deg2rad(rE[1]), deg2rad(rE[2]));
-    const gripOpenRatio = grip / 100;
-    pG.rotation.set(deg2rad(rG[0]), deg2rad(rG[1] - gripOpenRatio * 48), deg2rad(rG[2]));
+    const p = this.calib.parts;
+    applySpin(pB, p.pivot_base.rot,     new THREE.Vector3(0, 1, 0), base - 90);         // Base: putar vertikal Y
+    applySpin(pS, p.pivot_shoulder.rot, new THREE.Vector3(0, 0, 1), 90 - shoulder);     // Shoulder: ayun maju-naik (sumbu Z pB)
+    applySpin(pE, p.pivot_elbow.rot,    new THREE.Vector3(1, 0, 0), -(elbow - 100));    // Elbow: ayun naik-turun
+    applySpin(pG, p.pivot_grip.rot,     new THREE.Vector3(0, 1, 0), -(grip / 100) * 48);// Grip: buka-tutup horizontal
   }
 
   animate() {
