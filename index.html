@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SevenArm AI — SSDLite-MobileNetV3 Teleoperation & Digital Twin</title>
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- CDN Resmi: MQTT.js (WSS), ONNX Runtime Web, TensorFlow.js -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+
+  <!-- Import Map Three.js (untuk 3D Digital Twin 5 File STL) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="bg-orb orb-1"></div>
+  <div class="bg-orb orb-2"></div>
+  <div class="bg-orb orb-3"></div>
+
+  <!-- ================= SCREEN 1: LOGIN STATIS ================= -->
+  <section id="loginScreen" class="login-wrap">
+    <div class="glass login-card">
+      <div class="badge-pill">UAS VISI KOMPUTER · KELOMPOK 6 · SSDLite-MobileNetV3</div>
+      <h1>SevenArm <span class="accent">Vision</span></h1>
+      <p class="muted">Teleoperasi Robot Arm 4-DOF Real-Time berbasis MQTT &amp; 3D Digital Twin</p>
+
+      <form id="loginForm" class="login-form">
+        <label>Username
+          <input id="inpUser" type="text" placeholder="operator / cctv" required autocomplete="username" />
+        </label>
+        <label>Password
+          <input id="inpPass" type="password" placeholder="••••••••" required autocomplete="current-password" />
+        </label>
+        <label>Pilih Peran Perangkat
+          <select id="inpRole">
+            <option value="operator">Laptop Operator (AI + Manual + 3D Twin + Lihat CCTV)</option>
+            <option value="cctv">HP Kamera Lab (Standby CCTV Robot Arm)</option>
+          </select>
+        </label>
+        <p id="loginErr" class="err-text hidden">Username atau password salah.</p>
+        <button type="submit" class="btn btn-primary btn-full">Masuk ke Sistem</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ================= SCREEN 2: ROLE HP KAMERA CCTV LAB ================= -->
+  <section id="cctvRoleScreen" class="hidden cctv-role-wrap">
+    <div class="glass cctv-role-card">
+      <div class="topbar-mini">
+        <h2>📷 Mode CCTV Lab (HP)</h2>
+        <span id="camMqttBadge" class="pill pill-warn">MQTT: Connecting...</span>
+      </div>
+      <div class="video-box tall">
+        <video id="hpLocalVideo" autoplay playsinline muted></video>
+        <div id="hpStatusOverlay" class="overlay-chip">Kamera belum aktif</div>
+      </div>
+      <div class="btn-row">
+        <button id="btnStartHpCam" class="btn btn-primary">▶ Mulai Standby CCTV</button>
+        <button id="btnFlipHpCam" class="btn btn-ghost">🔄 Ganti Kamera</button>
+        <button id="btnToggleFallback" class="btn btn-ghost">⚡ Fallback MQTT: OFF</button>
+        <button id="btnLogoutCam" class="btn btn-danger">Keluar</button>
+      </div>
+      <p class="muted small">Tips: Arahkan kamera belakang ke Robot Arm Seven, pastikan layar tetap menyala (Wake Lock otomatis aktif).</p>
+    </div>
+  </section>
+
+  <!-- ================= SCREEN 3: DASHBOARD OPERATOR ================= -->
+  <main id="operatorScreen" class="hidden app-shell">
+    <!-- Top Header -->
+    <header class="glass topbar">
+      <div class="brand">
+        <span class="dot-live"></span>
+        <div>
+          <strong>SevenArm Vision</strong>
+          <span class="muted small">SSDLite320-MobileNetV3 · 2-DOF IK (12cm×12cm)</span>
+        </div>
+      </div>
+
+      <div class="status-group">
+        <span id="badgeMqtt" class="pill pill-warn">MQTT: ...</span>
+        <span id="badgeEsp" class="pill pill-warn">ESP32: Offline</span>
+        <span id="badgeModel" class="pill pill-info">AI: Loading...</span>
+      </div>
+
+      <div class="action-group">
+        <div class="mode-switch">
+          <button id="btnModeAI" class="mode-btn active">🤖 Mode AI</button>
+          <button id="btnModeManual" class="mode-btn">🎛️ Mode Manual</button>
+        </div>
+        <button id="btnHome" class="btn btn-ghost">🏠 Home</button>
+        <button id="btnEstop" class="btn btn-danger">🛑 E-STOP</button>
+        <button id="btnLogout" class="btn btn-ghost">Keluar</button>
+      </div>
+    </header>
+
+    <!-- Strip Telemetri Real-Time untuk Data & Video Demo UAS -->
+    <section class="metrics-strip">
+      <div class="glass metric-card">
+        <span class="m-label">Gestur Aktif</span>
+        <strong id="mGesture" class="m-val accent">—</strong>
+        <span id="mConf" class="m-sub">Conf: 0%</span>
+      </div>
+      <div class="glass metric-card">
+        <span class="m-label">Kecepatan AI</span>
+        <strong id="mFps" class="m-val">0 FPS</strong>
+        <span id="mInferMs" class="m-sub">Infer: 0 ms</span>
+      </div>
+      <div class="glass metric-card">
+        <span class="m-label">Latensi End-to-End</span>
+        <strong id="mE2E" class="m-val">— ms</strong>
+        <span id="mNetMs" class="m-sub">MQTT RTT: — ms</span>
+      </div>
+      <div class="glass metric-card">
+        <span class="m-label">Target IK (R, Z)</span>
+        <strong id="mRZ" class="m-val">12.0, 12.0 cm</strong>
+        <span id="mGripState" class="m-sub">Gripper: OPEN</span>
+      </div>
+      <div class="glass metric-card metric-actions">
+        <span class="m-label">Log Evaluasi UAS</span>
+        <button id="btnExportCsv" class="btn btn-primary btn-sm">📥 Export CSV (<span id="mLogCount">0</span>)</button>
+      </div>
+    </section>
+
+    <!-- Grid Utama 3 Kolom -->
+    <section class="main-grid">
+      <!-- PANEL KIRI: Kamera AI Operator ATAU Panel Kontrol Manual -->
+      <div class="glass panel">
+        <div class="panel-head">
+          <h3 id="leftPanelTitle">🤖 Deteksi Tangan Real-Time (SSDLite-MobileNetV3)</h3>
+          <div class="inline-controls">
+            <button id="btnStartAiCam" class="btn btn-primary btn-sm">▶ Aktifkan Kamera AI</button>
+          </div>
+        </div>
+
+        <!-- View Mode AI -->
+        <div id="aiPanelBody">
+          <div class="video-box">
+            <video id="aiVideo" autoplay playsinline muted class="mirror"></video>
+            <canvas id="aiCanvas"></canvas>
+            <div id="dwellWrap" class="dwell-ring hidden">
+              <div id="dwellFill" class="dwell-fill"></div>
+              <span id="dwellLabel">HOLD...</span>
+            </div>
+          </div>
+
+          <div class="ai-options">
+            <label>Grip Mode:
+              <select id="selGripMode">
+                <option value="toggle" selected>Toggle + Dwell 0.7s (Best Practice)</option>
+                <option value="hold">Hold Langsung (Eksperimen FP/FN)</option>
+              </select>
+            </label>
+            <label>Confidence: <span id="lblConfVal">0.50</span>
+              <input id="rngConf" type="range" min="0.25" max="0.85" step="0.05" value="0.50" />
+            </label>
+            <label>Smoothing: <span id="lblEmaVal">0.30</span>
+              <input id="rngEma" type="range" min="0.10" max="0.70" step="0.05" value="0.30" />
+            </label>
+          </div>
+          <p class="muted small">
+            ✋ <b>open</b>: Gerak IK · ✌️/👌 <b>pinch</b>: Freeze + Toggle Capit · ✊ <b>fist</b>: Idle/Pause · 👍 <b>reset</b>: Home
+          </p>
+        </div>
+
+        <!-- View Mode Manual -->
+        <div id="manualPanelBody" class="hidden manual-panel">
+          <div class="slider-item">
+            <div class="slider-top"><span>Base (Pin 4 · 0–180°)</span><strong id="valBase">90°</strong></div>
+            <input id="sldBase" type="range" min="0" max="180" value="90" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-top"><span>Shoulder (Pin 5 · 0–90°)</span><strong id="valShoulder">60°</strong></div>
+            <input id="sldShoulder" type="range" min="0" max="90" value="60" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-top"><span>Elbow (Pin 6 · 20–180°)</span><strong id="valElbow">100°</strong></div>
+            <input id="sldElbow" type="range" min="20" max="180" value="100" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-top"><span>Gripper (Pin 7 · 0=Tutup, 100=Buka)</span><strong id="valGrip">100°</strong></div>
+            <input id="sldGrip" type="range" min="0" max="100" value="100" />
+          </div>
+
+          <div class="preset-row">
+            <button class="btn btn-ghost btn-sm" data-preset="home">Home</button>
+            <button class="btn btn-ghost btn-sm" data-preset="reach">Jangkau Depan</button>
+            <button class="btn btn-ghost btn-sm" data-preset="pick">Turun Ambil</button>
+            <button class="btn btn-primary btn-sm" data-preset="toggleGrip">Buka/Tutup Capit</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL TENGAH: Live CCTV Robot di Lab (dari HP) -->
+      <div class="glass panel">
+        <div class="panel-head">
+          <h3>📹 Live CCTV Robot Arm di Lab</h3>
+          <button id="btnReconnectCctv" class="btn btn-ghost btn-sm">🔄 Sambung CCTV</button>
+        </div>
+        <div class="video-box">
+          <video id="cctvRemoteVideo" autoplay playsinline muted></video>
+          <img id="cctvFallbackImg" class="hidden" alt="CCTV Fallback Stream" />
+          <div id="cctvBadge" class="overlay-chip">Menunggu HP CCTV Standby...</div>
+        </div>
+        <div class="angle-readout">
+          <div><span>Base</span><strong id="rdBase">90°</strong></div>
+          <div><span>Shoulder</span><strong id="rdShoulder">60°</strong></div>
+          <div><span>Elbow</span><strong id="rdElbow">100°</strong></div>
+          <div><span>Grip</span><strong id="rdGrip">100°</strong></div>
+        </div>
+      </div>
+
+      <!-- PANEL KANAN: 3D Digital Twin (Three.js + 5 STL + Kalibrator Pivot) -->
+      <div class="glass panel">
+        <div class="panel-head">
+          <h3>🦾 3D Digital Twin (5 STL)</h3>
+          <button id="btnToggleCalib" class="btn btn-ghost btn-sm">⚙️ Kalibrasi STL</button>
+        </div>
+        <div id="twinContainer" class="twin-box"></div>
+
+        <!-- Drawer Kalibrasi Pivot & Offset STL (Tanpa SolidWorks!) -->
+        <div id="calibDrawer" class="calib-drawer hidden">
+          <div class="calib-top">
+            <select id="calibTarget">
+              <option value="base_large">Mesh: base_large.stl</option>
+              <option value="pivot_base">Pivot: Base</option>
+              <option value="base_rotation">Mesh: base_rotation.stl</option>
+              <option value="pivot_shoulder">Pivot: Shoulder</option>
+              <option value="lower_arm">Mesh: lower_arm.stl</option>
+              <option value="pivot_elbow">Pivot: Elbow</option>
+              <option value="gripper_upper_arm">Mesh: gripper_upper_arm.stl</option>
+              <option value="pivot_grip">Pivot: Gripper</option>
+              <option value="gripper">Mesh: gripper.stl</option>
+            </select>
+            <button id="btnCopyCalib" class="btn btn-primary btn-sm">📋 Copy JSON</button>
+          </div>
+          <div class="calib-grid">
+            <label>Pos X <input id="cPx" type="number" step="0.05" /></label>
+            <label>Pos Y <input id="cPy" type="number" step="0.05" /></label>
+            <label>Pos Z <input id="cPz" type="number" step="0.05" /></label>
+            <label>Rot X° <input id="cRx" type="number" step="5" /></label>
+            <label>Rot Y° <input id="cRy" type="number" step="5" /></label>
+            <label>Rot Z° <input id="cRz" type="number" step="5" /></label>
+          </div>
+          <p class="muted small">Sumbu RGB aktif saat kalibrasi. Setelah pas, klik Copy JSON &amp; tempel ke <code>js/config.js</code>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

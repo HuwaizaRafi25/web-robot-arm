@@ -1,0 +1,67 @@
+export const APP_CONFIG = {
+  // 1. Login Statis (tanpa database)
+  users: [
+    { user: "operator", pass: "polman2026", defaultRole: "operator" },
+    { user: "cctv",     pass: "polman2026", defaultRole: "cctv" },
+  ],
+
+  // 2. Broker MQTT EMQX Cloud Serverless (WSS Port 8084 WAJIB untuk HTTPS Vercel!)
+  mqtt: {
+    url: "https://w0554b16.ala.eu-central-1.emqxsl.com:8443/api/v5", // GANTI sesuai EMQX Cloud kamu
+    username: "arm_uas",
+    password: "Polman2026!",
+    topics: {
+      cmd:        "polman/k6/arm/cmd",
+      ack:        "polman/k6/arm/ack",
+      status:     "polman/k6/arm/status",
+      cctvSignal: "polman/k6/cctv/signal",
+      cctvFrame:  "polman/k6/cctv/frame",
+    },
+    sendIntervalMs: 65, // ~15 Hz throttle ke ESP32 (halus & anti-flood)
+  },
+
+  // 3. Kalibrasi Fisik Robot Arm Seven (Sesuai hasil tes & pengukuranmu)
+  arm: {
+    L1: 12.0, // cm: poros shoulder -> poros elbow
+    L2: 12.0, // cm: poros elbow -> ujung gripper fisik
+    limits: {
+      base:     { min: 0,  max: 180 },
+      shoulder: { min: 0,  max: 90  },
+      elbow:    { min: 20, max: 180 },
+      grip:     { min: 0,  max: 100 }, // 100 = buka, 0 = tutup/capit
+    },
+    home: { base: 90, shoulder: 60, elbow: 100, grip: 100 },
+    gripOpenAngle: 100,
+    gripCloseAngle: 10, // sisakan 10° agar servo SG90 tidak stall panas saat mencapit
+    // Offset mekanis sesuai kalibrasi (saat siku tegak lurus 90°, sudut servomu = 100°)
+    shoulderOffsetDeg: 0,
+    elbowOffsetDeg: 10,
+    mirrorBase: true, // tangan ke kiri layar -> Base naik ke kiri
+    // Ruang kerja aman kamera -> (R, Z) dalam cm
+    workspace: {
+      rMin: 8.0,  rMax: 21.0,
+      zMin: -2.0, zMax: 15.5,
+      sizeMin: 0.16, // sqrt(w*h) tangan jauh (~80 cm dari kamera)
+      sizeMax: 0.56, // sqrt(w*h) tangan dekat (~25 cm dari kamera)
+    },
+    dwellPinchMs: 700,
+    dwellResetMs: 900,
+    pinchCooldownMs: 1200,
+  },
+
+  // 4. Konfigurasi 3D Digital Twin (5 File STL -> bisa di-tune live lalu paste JSON di sini!)
+  twin3d: {
+    stlScale: 0.02, // STL SolidWorks (mm) -> meter/scene unit Three.js
+    parts: {
+      base_large:        { pos: [0, 0, 0],       rot: [-90, 0, 0] },
+      pivot_base:        { pos: [0, 0.85, 0],    rot: [0, 0, 0]   },
+      base_rotation:     { pos: [0, 0, 0],       rot: [-90, 0, 0] },
+      pivot_shoulder:    { pos: [0, 0.65, 0],    rot: [0, 0, 0]   },
+      lower_arm:         { pos: [0, 0, 0],       rot: [-90, 0, 0] },
+      pivot_elbow:       { pos: [0, 2.40, 0],    rot: [0, 0, 0]   }, // 12 cm * 0.2 = 2.40 unit
+      gripper_upper_arm: { pos: [0, 0, 0],       rot: [-90, 0, 0] },
+      pivot_grip:        { pos: [0, 0, 1.55],    rot: [0, 0, 0]   },
+      gripper:           { pos: [0, 0, 0],       rot: [-90, 0, 0] },
+    },
+  },
+};

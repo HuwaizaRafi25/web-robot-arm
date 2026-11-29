@@ -1,0 +1,15 @@
+{
+  "model_name": "SSDLite320-MobileNetV3-Large",
+  "input_size": 320,
+  "classes": [
+    "background",
+    "fist",
+    "open",
+    "pinch",
+    "reset"
+  ],
+  "default_conf_threshold": 0.45,
+  "tfjs_available": false,
+  "onnx_file": "ssdlite_mobilenetv3_hand.onnx",
+  "tfjs_file": "tfjs_model/model.json"
+}
