@@ -7,7 +7,7 @@ export const APP_CONFIG = {
 
   // 2. Broker MQTT EMQX Cloud Serverless (WSS Port 8084 WAJIB untuk HTTPS Vercel!)
   mqtt: {
-    url: "https://w0554b16.ala.eu-central-1.emqxsl.com:8443/api/v5", // GANTI sesuai EMQX Cloud kamu
+    url: "wss://w0554b16.ala.eu-central-1.emqxsl.com:8084/mqtt", // GANTI sesuai EMQX Cloud kamu
     username: "arm_uas",
     password: "Polman2026!",
     topics: {
