@@ -55,42 +55,15 @@ export const APP_CONFIG = {
   twin3d: {
     stlScale: 0.02,
     parts: {
-      base_large: {
-        pos: [-0.1, 0, 0.1],
-        rot: [-90, 0, 45],
-      },
-      pivot_base: {
-        pos: [0, 0.3, 0],
-        rot: [0, 0, 90],
-      },
-      base_rotation: {
-        pos: [0, 0, 0],
-        rot: [0, 90, 90],
-      },
-      pivot_shoulder: {
-        pos: [0.9, -0.2, 0],
-        rot: [35, -180, 90],
-      },
-      lower_arm: {
-        pos: [2, 3.9, -0.09],
-        rot: [90, -90, -30],
-      },
-      pivot_elbow: {
-        pos: [0, 2.1, 1.2],
-        rot: [0, 0, 0],
-      },
-      gripper_upper_arm: {
-        pos: [2.3, 3.85, -1.55],
-        rot: [100, 0, 90],
-      },
-      pivot_grip: {
-        pos: [0, 0, 1],
-        rot: [10, 45, 180],
-      },
-      gripper: {
-        pos: [-3.25, -2.3, -3.7],
-        rot: [0, 0, 0],
-      },
+      base_large:        { pos: [-0.1, 0, 0.1], rot: [-90, 0, 0]   },
+      pivot_base:        { pos: [0, 0.3, 0],    rot: [0, 0, 0]     },
+      base_rotation:     { pos: [0, 0, 0],      rot: [-90, 0, 180] },
+      pivot_shoulder:    { pos: [0, 0.9, 0],    rot: [0, 0, 0]     },
+      lower_arm:         { pos: [0, 0, 0],      rot: [-90, 0, 0]   },
+      pivot_elbow:       { pos: [0, 2.4, 0],    rot: [0, 0, 0]     },
+      gripper_upper_arm: { pos: [0, 0, 0],      rot: [-90, 0, 0]   },
+      pivot_grip:        { pos: [0, 0, 1.5],    rot: [0, 0, 0]     },
+      gripper:           { pos: [0, 0, 0],      rot: [-90, 0, 0]   },
     },
   },
 };

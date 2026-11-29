@@ -123,7 +123,13 @@ export class RobotTwin3D {
     const t = this.calib.parts[key];
     if (!node || !t) return;
     node.position.set(t.pos[0], t.pos[1], t.pos[2]);
-    node.rotation.set(deg2rad(t.rot[0]), deg2rad(t.rot[1]), deg2rad(t.rot[2]));
+    // KUNCI: Semua Pivot wajib rot [0,0,0] agar sumbu putar servo selalu tegak lurus!
+    if (key.startsWith("pivot_")) {
+      node.rotation.set(0, 0, 0);
+      t.rot = [0, 0, 0];
+    } else {
+      node.rotation.set(deg2rad(t.rot[0]), deg2rad(t.rot[1]), deg2rad(t.rot[2]));
+    }
   }
 
   setCalibrationMode(enabled) {
