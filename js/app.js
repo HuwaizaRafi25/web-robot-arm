@@ -19,7 +19,47 @@ let isEstop = false;
 let hpFacing = "environment";
 let lastInferMs = 0;
 let lastRttMs = 0;
+let audioCtx = null;
 const uasLogs = []; // Menyimpan log pengujian untuk Export CSV Laporan UAS
+
+function ensureAudioContext() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) audioCtx = new Ctx();
+  if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+function playHomeSound() {
+  try {
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [523.25, 783.99].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t0 = now + idx * 0.08;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.14, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.15);
+    });
+  } catch (_) {}
+}
+
+function applyHomeReset(resetKin = true) {
+  const h = resetKin ? kin.resetHome() : { ...kin.angles };
+  syncSliders(h);
+  twin.setAngles(h);
+  updateAngleReadouts(h);
+  playHomeSound();
+  return bridge.sendArmCommand("home");
+}
 
 // ===================== 1. LOGIN STATIS =====================
 $("loginForm").addEventListener("submit", (e) => {
@@ -157,10 +197,8 @@ async function initOperatorRole() {
   $("btnHome").onclick = () => {
     isEstop = false;
     $("btnEstop").classList.remove("active-estop");
-    const h = kin.resetHome();
-    syncSliders(h);
-    twin.setAngles(h);
-    bridge.sendArmCommand("home");
+    $("btnEstop").textContent = "🛑 E-STOP";
+    applyHomeReset(true);
   };
 
   $("btnEstop").onclick = () => {
@@ -202,6 +240,7 @@ function switchMode(mode) {
 
 // ===================== 4. LOOP INFERENSI AI + KONTROL IK =====================
 async function toggleAiCamera() {
+  ensureAudioContext();
   const vid = $("aiVideo");
   if (aiRunning) {
     aiRunning = false;
@@ -271,9 +310,14 @@ async function runAiLoop() {
 
       // Kirim ke ESP32 + update 3D Twin
       if (!isEstop && best) {
-        const sent = bridge.sendArmAngles(res.angles, Boolean(res.actionEvent));
-        twin.setAngles(res.angles);
-        updateAngleReadouts(res.angles);
+        let sent = false;
+        if (res.actionEvent === "RESET_HOME") {
+          sent = applyHomeReset(false);
+        } else {
+          sent = bridge.sendArmAngles(res.angles, Boolean(res.actionEvent));
+          twin.setAngles(res.angles);
+          updateAngleReadouts(res.angles);
+        }
         if (sent && uasLogs.length < 5000) {
           uasLogs.push({
             time: new Date().toISOString(),
@@ -302,6 +346,7 @@ function drawBox(ctx, det, W, H) {
     pinch: "#38bdf8",
     fist: "#f97316",
     reset: "#eab308",
+    thumb: "#eab308",
   };
   const color = palette[det.label] || "#ffffff";
   const [x1, y1, x2, y2] = det.box;

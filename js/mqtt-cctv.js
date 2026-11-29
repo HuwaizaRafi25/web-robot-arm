@@ -96,12 +96,13 @@ export class MqttCctvBridge {
   }
 
   sendArmCommand(cmdName) {
-    if (!this.client?.connected) return;
+    if (!this.client?.connected) return false;
     this.client.publish(
       APP_CONFIG.mqtt.topics.cmd,
       JSON.stringify({ cmd: cmdName, ts: Date.now() }),
       { qos: 0 },
     );
+    return true;
   }
 
   publishSignal(type, payload = {}) {
