@@ -13,6 +13,8 @@ let kin = new ArmKinematicsController();
 
 let controlMode = "ai"; // "ai" atau "manual"
 let aiRunning = false;
+let isCalibrating = false;
+let lastLocalControlMs = 0;
 let isEstop = false;
 let hpFacing = "environment";
 let lastInferMs = 0;
@@ -26,7 +28,10 @@ $("loginForm").addEventListener("submit", (e) => {
   const p = $("inpPass").value;
   const role = $("inpRole").value;
   const ok = APP_CONFIG.users.some((acc) => acc.user === u && acc.pass === p);
-  if (!ok) { $("loginErr").classList.remove("hidden"); return; }
+  if (!ok) {
+    $("loginErr").classList.remove("hidden");
+    return;
+  }
 
   $("loginErr").classList.add("hidden");
   $("loginScreen").classList.add("hidden");
@@ -62,7 +67,8 @@ function initCctvRole() {
 
   $("btnToggleFallback").onclick = () => {
     const on = bridge.toggleFallbackStream($("hpLocalVideo"));
-    $("btnToggleFallback").textContent = `⚡ Fallback MQTT: ${on ? "ON (6 FPS)" : "OFF"}`;
+    $("btnToggleFallback").textContent =
+      `⚡ Fallback MQTT: ${on ? "ON (6 FPS)" : "OFF"}`;
   };
 
   $("btnLogoutCam").onclick = () => location.reload();
@@ -87,13 +93,28 @@ async function initOperatorRole() {
     },
     onEspAck: (data, rttMs) => {
       if (typeof data.b === "number") {
-        updateAngleReadouts({ base: data.b, shoulder: data.s, elbow: data.e, grip: data.g });
-        twin.setAngles({ base: data.b, shoulder: data.s, elbow: data.e, grip: data.g });
+        updateAngleReadouts({
+          base: data.b,
+          shoulder: data.s,
+          elbow: data.e,
+          grip: data.g,
+        });
+        // Hanya sinkronkan 3D dari ESP32 jika TIDAK sedang kalibrasi & sedang idle > 1 detik
+        if (!isCalibrating && performance.now() - lastLocalControlMs > 1000) {
+          twin.setAngles({
+            base: data.b,
+            shoulder: data.s,
+            elbow: data.e,
+            grip: data.g,
+          });
+        }
       }
       if (rttMs !== null) {
         lastRttMs = rttMs;
         const oneWay = Math.round(rttMs / 2);
-        const e2e = Math.round(lastInferMs + oneWay + (data.exec_us || 0) / 1000);
+        const e2e = Math.round(
+          lastInferMs + oneWay + (data.exec_us || 0) / 1000,
+        );
         $("mNetMs").textContent = `MQTT RTT: ${rttMs} ms`;
         $("mE2E").textContent = `${e2e} ms`;
       }
@@ -150,7 +171,9 @@ async function initOperatorRole() {
   };
 
   // Opsi AI
-  $("selGripMode").onchange = (e) => { kin.gripMode = e.target.value; };
+  $("selGripMode").onchange = (e) => {
+    kin.gripMode = e.target.value;
+  };
   $("rngConf").oninput = (e) => {
     aiEngine.confThreshold = parseFloat(e.target.value);
     $("lblConfVal").textContent = aiEngine.confThreshold.toFixed(2);
@@ -171,9 +194,10 @@ function switchMode(mode) {
   $("aiPanelBody").classList.toggle("hidden", mode !== "ai");
   $("manualPanelBody").classList.toggle("hidden", mode !== "manual");
   $("btnStartAiCam").classList.toggle("hidden", mode !== "ai");
-  $("leftPanelTitle").textContent = mode === "ai"
-    ? "🤖 Deteksi Tangan Real-Time (SSDLite-MobileNetV3)"
-    : "🎛️ Kontrol Manual Remote 4-DOF";
+  $("leftPanelTitle").textContent =
+    mode === "ai"
+      ? "🤖 Deteksi Tangan Real-Time (SSDLite-MobileNetV3)"
+      : "🎛️ Kontrol Manual Remote 4-DOF";
 }
 
 // ===================== 4. LOOP INFERENSI AI + KONTROL IK =====================
@@ -187,7 +211,11 @@ async function toggleAiCamera() {
     return;
   }
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+    video: {
+      facingMode: "user",
+      width: { ideal: 640 },
+      height: { ideal: 480 },
+    },
     audio: false,
   });
   vid.srcObject = stream;
@@ -226,9 +254,13 @@ async function runAiLoop() {
       $("mFps").textContent = `${fpsSmooth.toFixed(1)} FPS`;
       $("mInferMs").textContent = `Infer: ${inferMs.toFixed(1)} ms`;
       $("mGesture").textContent = best ? best.label.toUpperCase() : "—";
-      $("mConf").textContent = best ? `Conf: ${(best.score * 100).toFixed(1)}%` : "Conf: 0%";
-      $("mRZ").textContent = `${res.rz.r.toFixed(1)}, ${res.rz.z.toFixed(1)} cm`;
-      $("mGripState").textContent = `Gripper: ${res.gripClosed ? "CLOSED" : "OPEN"}`;
+      $("mConf").textContent = best
+        ? `Conf: ${(best.score * 100).toFixed(1)}%`
+        : "Conf: 0%";
+      $("mRZ").textContent =
+        `${res.rz.r.toFixed(1)}, ${res.rz.z.toFixed(1)} cm`;
+      $("mGripState").textContent =
+        `Gripper: ${res.gripClosed ? "CLOSED" : "OPEN"}`;
 
       // Indikator Dwell-Time
       $("dwellWrap").classList.toggle("hidden", !res.dwell.active);
@@ -265,10 +297,18 @@ async function runAiLoop() {
 }
 
 function drawBox(ctx, det, W, H) {
-  const palette = { open: "#22c55e", pinch: "#38bdf8", fist: "#f97316", reset: "#eab308" };
+  const palette = {
+    open: "#22c55e",
+    pinch: "#38bdf8",
+    fist: "#f97316",
+    reset: "#eab308",
+  };
   const color = palette[det.label] || "#ffffff";
   const [x1, y1, x2, y2] = det.box;
-  const rx = x1 * W, ry = y1 * H, rw = (x2 - x1) * W, rh = (y2 - y1) * H;
+  const rx = x1 * W,
+    ry = y1 * H,
+    rw = (x2 - x1) * W,
+    rh = (y2 - y1) * H;
 
   ctx.strokeStyle = color;
   ctx.lineWidth = 3;
@@ -308,11 +348,20 @@ function setupManualControls() {
     btn.onclick = () => {
       const p = btn.dataset.preset;
       if (p === "home") kin.angles = { ...APP_CONFIG.arm.home };
-      if (p === "reach") kin.angles = { base: 90, shoulder: 35, elbow: 135, grip: kin.angles.grip };
-      if (p === "pick")  kin.angles = { base: 90, shoulder: 20, elbow: 110, grip: 100 };
+      if (p === "reach")
+        kin.angles = {
+          base: 90,
+          shoulder: 35,
+          elbow: 135,
+          grip: kin.angles.grip,
+        };
+      if (p === "pick")
+        kin.angles = { base: 90, shoulder: 20, elbow: 110, grip: 100 };
       if (p === "toggleGrip") {
         kin.gripClosed = !kin.gripClosed;
-        kin.angles.grip = kin.gripClosed ? APP_CONFIG.arm.gripCloseAngle : APP_CONFIG.arm.gripOpenAngle;
+        kin.angles.grip = kin.gripClosed
+          ? APP_CONFIG.arm.gripCloseAngle
+          : APP_CONFIG.arm.gripOpenAngle;
       }
       syncSliders(kin.angles);
       twin.setAngles(kin.angles);
@@ -323,17 +372,21 @@ function setupManualControls() {
 }
 
 function syncSliders(a) {
-  $("sldBase").value = a.base;         $("valBase").textContent = `${Math.round(a.base)}°`;
-  $("sldShoulder").value = a.shoulder; $("valShoulder").textContent = `${Math.round(a.shoulder)}°`;
-  $("sldElbow").value = a.elbow;       $("valElbow").textContent = `${Math.round(a.elbow)}°`;
-  $("sldGrip").value = a.grip;         $("valGrip").textContent = `${Math.round(a.grip)}°`;
+  $("sldBase").value = a.base;
+  $("valBase").textContent = `${Math.round(a.base)}°`;
+  $("sldShoulder").value = a.shoulder;
+  $("valShoulder").textContent = `${Math.round(a.shoulder)}°`;
+  $("sldElbow").value = a.elbow;
+  $("valElbow").textContent = `${Math.round(a.elbow)}°`;
+  $("sldGrip").value = a.grip;
+  $("valGrip").textContent = `${Math.round(a.grip)}°`;
 }
 
 function updateAngleReadouts(a) {
-  $("rdBase").textContent     = `${Math.round(a.base)}°`;
+  $("rdBase").textContent = `${Math.round(a.base)}°`;
   $("rdShoulder").textContent = `${Math.round(a.shoulder)}°`;
-  $("rdElbow").textContent    = `${Math.round(a.elbow)}°`;
-  $("rdGrip").textContent     = `${Math.round(a.grip)}°`;
+  $("rdElbow").textContent = `${Math.round(a.elbow)}°`;
+  $("rdGrip").textContent = `${Math.round(a.grip)}°`;
 }
 
 // ===================== 6. KALIBRATOR PIVOT 3D STL =====================
@@ -342,15 +395,26 @@ function setupCalibratorUI() {
   const loadFields = () => {
     const k = $("calibTarget").value;
     const t = twin.calib.parts[k];
-    $("cPx").value = t.pos[0]; $("cPy").value = t.pos[1]; $("cPz").value = t.pos[2];
-    $("cRx").value = t.rot[0]; $("cRy").value = t.rot[1]; $("cRz").value = t.rot[2];
+    $("cPx").value = t.pos[0];
+    $("cPy").value = t.pos[1];
+    $("cPz").value = t.pos[2];
+    $("cRx").value = t.rot[0];
+    $("cRy").value = t.rot[1];
+    $("cRz").value = t.rot[2];
   };
 
   $("btnToggleCalib").onclick = () => {
     open = !open;
+    isCalibrating = open;
     $("calibDrawer").classList.toggle("hidden", !open);
     twin.setCalibrationMode(open);
-    if (open) loadFields();
+    if (open) {
+      const neutral = { base: 90, shoulder: 90, elbow: 100, grip: 0 };
+      kin.angles = { ...neutral };
+      syncSliders(neutral);
+      twin.setAngles(neutral, true);
+      loadFields();
+    }
   };
 
   $("calibTarget").onchange = loadFields;
@@ -360,7 +424,7 @@ function setupCalibratorUI() {
       twin.updatePartCalib(
         k,
         [+$("cPx").value || 0, +$("cPy").value || 0, +$("cPz").value || 0],
-        [+$("cRx").value || 0, +$("cRy").value || 0, +$("cRz").value || 0]
+        [+$("cRx").value || 0, +$("cRy").value || 0, +$("cRz").value || 0],
       );
     };
   });
@@ -374,7 +438,8 @@ function setupCalibratorUI() {
 
 // ===================== 7. EXPORT CSV LOG LATENSI UNTUK LAPORAN UAS =====================
 function exportUasCsv() {
-  if (!uasLogs.length) return alert("Belum ada data log AI. Jalankan Mode AI dulu!");
+  if (!uasLogs.length)
+    return alert("Belum ada data log AI. Jalankan Mode AI dulu!");
   const header = Object.keys(uasLogs[0]).join(",");
   const rows = uasLogs.map((r) => Object.values(r).join(","));
   const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv" });
