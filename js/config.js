@@ -9,7 +9,7 @@ export const APP_CONFIG = {
   mqtt: {
     url: "wss://w0554b16.ala.eu-central-1.emqxsl.com:8084/mqtt", // GANTI sesuai EMQX Cloud kamu
     username: "arm_uas",
-    password: "Polman2026!",
+    password: "AEC2GACOR!",
     topics: {
       cmd: "polman/k6/arm/cmd",
       ack: "polman/k6/arm/ack",

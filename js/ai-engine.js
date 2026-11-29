@@ -47,15 +47,16 @@ export class SSDLiteEngine {
       }
     }
 
-    // 2. Jalur ONNX Runtime Web (anti-gagal, identik 100% dengan PyTorch)
+    // 2. Jalur ONNX Runtime Web (pakai WASM agar 100% bebas bug WebGL /Clip!)
     if (window.ort) {
       window.ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+      window.ort.env.wasm.numThreads = 1;
       this.ortSession = await window.ort.InferenceSession.create(
         `./models/${meta.onnx_file}`,
-        { executionProviders: ["webgl", "wasm"] }
+        { executionProviders: ["wasm"] }
       );
       this.runtime = "onnx";
-      return { runtime: "ONNX Web", classes: this.classes, conf: this.confThreshold };
+      return { runtime: "ONNX (WASM)", classes: this.classes, conf: this.confThreshold };
     }
 
     throw new Error("Model AI tidak ditemukan di folder ./models/");

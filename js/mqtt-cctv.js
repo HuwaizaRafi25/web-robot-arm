@@ -22,15 +22,19 @@ export class MqttCctvBridge {
   connect() {
     const m = APP_CONFIG.mqtt;
     const cid = `web-${this.role}-${Math.random().toString(16).slice(2, 8)}`;
+    console.log("[MQTT] Connecting:", m.url, "user:", m.username);
     this.client = window.mqtt.connect(m.url, {
       clientId: cid,
       username: m.username,
       password: m.password,
+      protocolVersion: 4,
       clean: true,
-      reconnectPeriod: 2500,
+      connectTimeout: 10000,
+      reconnectPeriod: 3000,
     });
 
     this.client.on("connect", () => {
+      console.log("[MQTT] WEB CONNECTED!");
       this.handlers.onMqttState?.(true);
       const t = m.topics;
       if (this.role === "operator") {
@@ -41,8 +45,14 @@ export class MqttCctvBridge {
       }
     });
 
-    this.client.on("close", () => this.handlers.onMqttState?.(false));
-    this.client.on("error", () => this.handlers.onMqttState?.(false));
+    this.client.on("close", () => {
+      console.warn("[MQTT] Closed");
+      this.handlers.onMqttState?.(false);
+    });
+    this.client.on("error", (err) => {
+      console.error("[MQTT] ERROR:", err);
+      this.handlers.onMqttState?.(false);
+    });
 
     this.client.on("message", async (topic, buf) => {
       const t = m.topics;
@@ -58,7 +68,11 @@ export class MqttCctvBridge {
       } else if (topic === t.cctvFrame && this.role === "operator") {
         this.handlers.onCctvFallbackFrame?.(text);
       } else if (topic === t.cctvSignal) {
-        try { await this.handleSignal(JSON.parse(text)); } catch (e) { console.warn("RTC Signal:", e); }
+        try {
+          await this.handleSignal(JSON.parse(text));
+        } catch (e) {
+          console.warn("RTC Signal:", e);
+        }
       }
     });
   }
@@ -66,14 +80,15 @@ export class MqttCctvBridge {
   sendArmAngles(angles, force = false) {
     if (!this.client?.connected) return false;
     const now = performance.now();
-    if (!force && now - this.lastSendMs < APP_CONFIG.mqtt.sendIntervalMs) return false;
+    if (!force && now - this.lastSendMs < APP_CONFIG.mqtt.sendIntervalMs)
+      return false;
     this.lastSendMs = now;
 
     const payload = JSON.stringify({
-      b:  +angles.base.toFixed(1),
-      s:  +angles.shoulder.toFixed(1),
-      e:  +angles.elbow.toFixed(1),
-      g:  +angles.grip.toFixed(1),
+      b: +angles.base.toFixed(1),
+      s: +angles.shoulder.toFixed(1),
+      e: +angles.elbow.toFixed(1),
+      g: +angles.grip.toFixed(1),
       ts: Date.now(),
     });
     this.client.publish(APP_CONFIG.mqtt.topics.cmd, payload, { qos: 0 });
@@ -82,7 +97,11 @@ export class MqttCctvBridge {
 
   sendArmCommand(cmdName) {
     if (!this.client?.connected) return;
-    this.client.publish(APP_CONFIG.mqtt.topics.cmd, JSON.stringify({ cmd: cmdName, ts: Date.now() }), { qos: 0 });
+    this.client.publish(
+      APP_CONFIG.mqtt.topics.cmd,
+      JSON.stringify({ cmd: cmdName, ts: Date.now() }),
+      { qos: 0 },
+    );
   }
 
   publishSignal(type, payload = {}) {
@@ -90,7 +109,7 @@ export class MqttCctvBridge {
     this.client.publish(
       APP_CONFIG.mqtt.topics.cctvSignal,
       JSON.stringify({ from: this.role, type, payload }),
-      { qos: 0 }
+      { qos: 0 },
     );
   }
 
@@ -101,14 +120,22 @@ export class MqttCctvBridge {
 
   // --- HP CCTV: Mulai kamera & siap melayani WebRTC / Fallback ---
   async startPhoneCamera(videoEl, facingMode = "environment") {
-    if (this.localStream) this.localStream.getTracks().forEach((tr) => tr.stop());
+    if (this.localStream)
+      this.localStream.getTracks().forEach((tr) => tr.stop());
     this.localStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } },
+      video: {
+        facingMode: { ideal: facingMode },
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 24 },
+      },
       audio: false,
     });
     videoEl.srcObject = this.localStream;
     if ("wakeLock" in navigator) {
-      try { await navigator.wakeLock.request("screen"); } catch (_) {}
+      try {
+        await navigator.wakeLock.request("screen");
+      } catch (_) {}
     }
     this.publishSignal("cam-ready");
   }
@@ -118,12 +145,17 @@ export class MqttCctvBridge {
     clearInterval(this.fallbackTimer);
     if (this.fallbackActive) {
       const c = document.createElement("canvas");
-      c.width = 320; c.height = 240;
+      c.width = 320;
+      c.height = 240;
       const ctx = c.getContext("2d");
       this.fallbackTimer = setInterval(() => {
         if (!this.client?.connected || videoEl.readyState < 2) return;
         ctx.drawImage(videoEl, 0, 0, 320, 240);
-        this.client.publish(APP_CONFIG.mqtt.topics.cctvFrame, c.toDataURL("image/jpeg", 0.52), { qos: 0 });
+        this.client.publish(
+          APP_CONFIG.mqtt.topics.cctvFrame,
+          c.toDataURL("image/jpeg", 0.52),
+          { qos: 0 },
+        );
       }, 170); // ~6 FPS anti-firewall kampus
     }
     return this.fallbackActive;
@@ -133,11 +165,19 @@ export class MqttCctvBridge {
     if (msg.from === this.role) return;
 
     // HP menerima permintaan -> buat WebRTC Offer
-    if (this.role === "cctv" && msg.type === "request-offer" && this.localStream) {
+    if (
+      this.role === "cctv" &&
+      msg.type === "request-offer" &&
+      this.localStream
+    ) {
       if (this.pc) this.pc.close();
       this.pc = new RTCPeerConnection(RTC_CFG);
-      this.localStream.getTracks().forEach((tr) => this.pc.addTrack(tr, this.localStream));
-      this.pc.onicecandidate = (e) => { if (e.candidate) this.publishSignal("ice", e.candidate); };
+      this.localStream
+        .getTracks()
+        .forEach((tr) => this.pc.addTrack(tr, this.localStream));
+      this.pc.onicecandidate = (e) => {
+        if (e.candidate) this.publishSignal("ice", e.candidate);
+      };
       const offer = await this.pc.createOffer();
       await this.pc.setLocalDescription(offer);
       this.publishSignal("offer", offer);
@@ -153,8 +193,12 @@ export class MqttCctvBridge {
       if (this.pc) this.pc.close();
       this.pc = new RTCPeerConnection(RTC_CFG);
       this.pc.ontrack = (e) => this.handlers.onCctvWebRtcStream?.(e.streams[0]);
-      this.pc.onicecandidate = (e) => { if (e.candidate) this.publishSignal("ice", e.candidate); };
-      await this.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+      this.pc.onicecandidate = (e) => {
+        if (e.candidate) this.publishSignal("ice", e.candidate);
+      };
+      await this.pc.setRemoteDescription(
+        new RTCSessionDescription(msg.payload),
+      );
       const answer = await this.pc.createAnswer();
       await this.pc.setLocalDescription(answer);
       this.publishSignal("answer", answer);
@@ -162,7 +206,9 @@ export class MqttCctvBridge {
 
     // HP menerima Answer
     if (this.role === "cctv" && msg.type === "answer" && this.pc) {
-      await this.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+      await this.pc.setRemoteDescription(
+        new RTCSessionDescription(msg.payload),
+      );
     }
 
     // Tukar ICE Candidate
